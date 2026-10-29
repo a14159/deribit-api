@@ -71,11 +71,8 @@ public final class UserOrdersEditChannel extends UserWebSocketNoSubscribeChannel
       loRequest.params.price = price;
       loRequest.params.amount = amount;
       loRequest.params.contracts = contracts;
-      if (!postOnly) { // default true
-        loRequest.params.post_only = false;
-      } else {
-        loRequest.params.post_only = null;
-      }
+      loRequest.params.post_only = postOnly;
+      loRequest.params.reject_post_only = postOnly ? Boolean.TRUE : null;
       if (reduceOnly) { // default false
         loRequest.params.reduce_only = true;
       } else {
@@ -113,13 +110,9 @@ public final class UserOrdersEditChannel extends UserWebSocketNoSubscribeChannel
       editRequest.params.price = price;
       editRequest.params.amount = amount;
       editRequest.params.contracts = contracts;
-      if (postOnly) {
-          editRequest.params.post_only = postOnly;
-          editRequest.params.time_in_force = "good_til_cancelled";
-      } else {
-          editRequest.params.post_only = null;
-          editRequest.params.time_in_force = null;
-      }
+      editRequest.params.post_only = postOnly;
+      editRequest.params.reject_post_only = postOnly ? Boolean.TRUE : null;
+      editRequest.params.time_in_force = postOnly ? "good_til_cancelled" : null;
 
       requestId = idGenerator.getNextRequestId(PlaceOrderResponse.class);
       editRequest.id = requestId;

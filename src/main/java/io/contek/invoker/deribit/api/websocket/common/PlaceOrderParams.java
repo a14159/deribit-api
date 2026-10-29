@@ -9,5 +9,6 @@ public class PlaceOrderParams extends Params {
   public String label;
   public String price;
   public Boolean post_only;
+  public Boolean reject_post_only;
   public Boolean reduce_only;
 }
