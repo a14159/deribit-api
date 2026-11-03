@@ -80,6 +80,10 @@ public final class UserRestApi {
     return new GetOrderState(actor, context);
   }
 
+  public GetOrderStateByLabel getOrderStateByLabel() {
+    return new GetOrderStateByLabel(actor, context);
+  }
+
   public GetUserTradesByOrder getUserTradesByOrder() {
     return new GetUserTradesByOrder(actor, context);
   }
