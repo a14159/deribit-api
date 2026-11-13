@@ -32,6 +32,10 @@ public final class MarketRestApi {
     return new GetInstruments(actor, context);
   }
 
+  public GetInstrument getInstrument() {
+    return new GetInstrument(actor, context);
+  }
+
   public GetOrderBook getOrderBook() {
     return new GetOrderBook(actor, context);
   }
