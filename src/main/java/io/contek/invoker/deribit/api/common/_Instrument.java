@@ -16,6 +16,8 @@ public class _Instrument {
   public long creation_timestamp;
   public long expiration_timestamp;
   public boolean is_active;
+  /** Raw instrument lifecycle state, including delivered and archivized. */
+  public String state;
   public String kind;
   public Long leverage;
   public String maker_commission;

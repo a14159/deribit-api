@@ -1,6 +1,7 @@
 package io.contek.invoker.deribit.api.common;
 
 import javax.annotation.concurrent.NotThreadSafe;
+import java.util.List;
 
 /** Raw exchange transaction. Nullable numbers preserve missing/null versus zero. */
 @NotThreadSafe
@@ -16,6 +17,8 @@ public class _TransactionLogEntry {
   public String role;
   /** The exchange sends either structured information, a string, or null. */
   public Object info;
+  /** Original entries referenced by a correction; element shapes are preserved without a fixed schema. */
+  public List<Object> related;
   public String instrument_name;
   public String side;
   public String price_currency;
