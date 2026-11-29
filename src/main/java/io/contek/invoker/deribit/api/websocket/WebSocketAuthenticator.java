@@ -17,6 +17,7 @@ import javax.annotation.concurrent.NotThreadSafe;
 import javax.annotation.concurrent.ThreadSafe;
 import java.time.Clock;
 import java.util.Random;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -35,6 +36,10 @@ final class WebSocketAuthenticator implements IWebSocketAuthenticator {
 
   private final AtomicReference<WebSocketRequest<AuthParams>> pendingRequestHolder = new AtomicReference<>();
   private final AtomicBoolean authenticated = new AtomicBoolean();
+
+  // Unanswered requests on this connection. Both fields are used under the monitor commons holds on this object.
+  private int failures;
+  private long replyDeadline;
 
   WebSocketAuthenticator(ICredential credential, WebSocketRequestIdGenerator requestIdGenerator, Clock clock) {
     this.credential = credential;
@@ -72,11 +77,25 @@ final class WebSocketAuthenticator implements IWebSocketAuthenticator {
     log.debug("Requesting authentication for {}.", credential.getApiKeyId());
     session.send(request);
     pendingRequestHolder.set(request);
+    replyDeadline = System.nanoTime() + RetryDelay.nanos(failures);
   }
 
+  /** Checked on every heartbeat, which sends another request if this one is given up. */
   @Override
   public boolean isPending() {
-    return pendingRequestHolder.get() != null;
+    WebSocketRequest<AuthParams> request = pendingRequestHolder.get();
+    if (request == null) {
+      return false;
+    }
+    if (System.nanoTime() - replyDeadline < 0) {
+      return true;
+    }
+
+    log.warn("No reply to authentication request {} in {} s.",
+        request.id, TimeUnit.NANOSECONDS.toSeconds(RetryDelay.nanos(failures)));
+    failures++; // wait longer for the next reply
+    pendingRequestHolder.set(null);
+    return false;
   }
 
   @Override
@@ -119,6 +138,7 @@ final class WebSocketAuthenticator implements IWebSocketAuthenticator {
   public void afterDisconnect() {
     pendingRequestHolder.set(null);
     authenticated.set(false);
+    failures = 0;
   }
 
   private String getNonce() {
