@@ -55,6 +55,7 @@ public abstract class UserWebSocketNoSubscribeChannel<Message extends WebSocketR
   @Override
   protected void reset() {
     session = null;
+    lastStatusSent = UNSUBSCRIBED;
   }
 
   @Override
