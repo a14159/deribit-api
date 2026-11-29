@@ -99,11 +99,6 @@ public final class UserOrdersEditChannel extends UserWebSocketNoSubscribeChannel
   }
 
   public int editLimitOrderById(String orderId, @Nullable String price, String amount, String contracts, boolean postOnly) {
-    return editLimitOrderById(orderId, price, amount, contracts, postOnly, false);
-  }
-
-  /** Pass reduceOnly on every edit of a reduce-only order: Deribit does not document that an edit keeps the flag. */
-  public int editLimitOrderById(String orderId, @Nullable String price, String amount, String contracts, boolean postOnly, boolean reduceOnly) {
     final WebSocketSession currentSession = session;
     if (currentSession == null) {
       log.warn("Trying to edit a limit order by order id but we don't have the session");
@@ -117,7 +112,6 @@ public final class UserOrdersEditChannel extends UserWebSocketNoSubscribeChannel
       editRequest.params.contracts = contracts;
       editRequest.params.post_only = postOnly;
       editRequest.params.reject_post_only = postOnly ? Boolean.TRUE : null;
-      editRequest.params.reduce_only = reduceOnly ? Boolean.TRUE : null; // default false
       editRequest.params.time_in_force = postOnly ? "good_til_cancelled" : null;
 
       requestId = idGenerator.getNextRequestId(PlaceOrderResponse.class);
