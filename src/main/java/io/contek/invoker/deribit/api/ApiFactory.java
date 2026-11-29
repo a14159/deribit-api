@@ -197,6 +197,13 @@ public final class ApiFactory {
       return new MarketWebSocketApi(actor, wsContext);
     }
 
+    /** Market data on an authenticated connection, which Deribit requires for raw subscriptions. */
+    public MarketWebSocketApi market(ApiKey apiKey) {
+      WebSocketContext wsContext = context.getWebSocketContext();
+      IActor actor = actorFactory.create(apiKey, wsContext);
+      return new MarketWebSocketApi(actor, wsContext);
+    }
+
     public UserWebSocketApi user(ApiKey apiKey) {
       WebSocketContext wsContext = context.getWebSocketContext();
       IActor actor = actorFactory.create(apiKey, wsContext);
