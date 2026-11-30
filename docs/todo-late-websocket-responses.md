@@ -2,23 +2,23 @@
 
 ## Context
 
-Deribit JSON-RPC responses contain only the request ID and response payload; they do not repeat the request method. `WebSocketMessageParser` therefore keeps an `id -> response type` map so each response can be deserialized into the correct Java class.
+Deribit JSON-RPC responses contain only the request ID and response payload; they do not repeat the request method. `WebSocketMessageParser` therefore keeps an `id -> response type` table so each response can be deserialized into the correct Java class.
 
-That map is bounded. When enough requests are simultaneously unresolved, its oldest entry is evicted. If Deribit later returns that response, the parser no longer knows its Java type. This can happen during a temporary exchange-side backlog even when the request succeeds.
+That table is a fixed ring of 16384 slots indexed by the sequential request ID. A request is forgotten once 16384 newer ones have been registered, whether or not those were answered: about 41 s at 400 requests per second. The rate is not limited here. If Deribit later returns that response, the parser no longer knows its Java type. This can happen during a temporary exchange-side backlog even when the request succeeds.
 
 The minimal mitigation currently implemented does the following:
 
 - Every unknown response ID and its full JSON response are logged at WARN level.
 - The first 19 unknown response IDs are converted to one shared sentinel message. Typed channels ignore the sentinel and the WebSocket remains connected.
 - The 20th unknown response ID is logged, then throws and forces the existing WebSocket reconnect path. The counter is then reset.
-- The order-edit channel advances its bootstrap state only for the expected `WebSocketTestResponse`, so the sentinel cannot alter channel state.
+- The sentinel never reaches the order-edit channel's listener, but it can advance the channel's bootstrap state: `UserOrdersEditChannel.getState` moves from `SUBSCRIBING` to `SUBSCRIBED` on any message, not only on the expected `WebSocketTestResponse`. This is harmless for commands, because `SUBSCRIBING` is set only after `subscribe` has stored a live session; at worst `SUBSCRIBED` comes one round trip early.
 - The normal correlated-response path does not allocate additional objects or perform additional synchronization.
 
 This prevents an isolated late response from disconnecting every consumer, but it deliberately does not recover the response or its result.
 
 ## Recommended complete design
 
-### 1. Never evict an active request merely because the correlation map is full
+### 1. Never evict an active request merely because the correlation ring wrapped
 
 Keep active request metadata until one of these explicit terminal events occurs:
 
