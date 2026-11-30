@@ -18,9 +18,12 @@ import org.apache.logging.log4j.Logger;
 
 import javax.annotation.concurrent.GuardedBy;
 import javax.annotation.concurrent.ThreadSafe;
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 @ThreadSafe
 final class WebSocketMessageParser extends WebSocketTextMessageParser {
@@ -30,10 +33,11 @@ final class WebSocketMessageParser extends WebSocketTextMessageParser {
   private static final String CHANNEL_KEY = "\"channel\":\"";
 
   private final ExpiringIntMap<Class<? extends WebSocketResponse<?>>> pendingRequests = new ExpiringIntMap<>(129);
-  private final Set<String> fullTickerChannels = ConcurrentHashMap.newKeySet();
+  @GuardedBy("this")
+  private final List<WebSocketChannel<?, ?>> channels = new ArrayList<>();
 
-  private volatile boolean hasFullTickerChannels;
   // Copy-on-write so the reader thread routes without locking; written under this parser's monitor.
+  private volatile Set<String> fullTickerChannels = Set.of();
   private volatile RegisteredChannel[] registeredChannels = new RegisteredChannel[0];
 
   @GuardedBy("pendingRequests")
@@ -50,31 +54,40 @@ final class WebSocketMessageParser extends WebSocketTextMessageParser {
   }
 
   @Override
-  public void register(IWebSocketComponent component) {
-    if (component instanceof UserFullTickersChannel channel) {
-      fullTickerChannels.add(channel.getId().getValue());
-      hasFullTickerChannels = true;
-    }
+  public synchronized void register(IWebSocketComponent component) {
     if (component instanceof WebSocketChannel<?, ?> channel) {
-      registerChannel(channel.getId().getValue(), channel.getMessageType());
+      channels.add(channel);
+      updateRegisteredChannels();
     }
   }
 
-  private synchronized void registerChannel(String channel, Class<? extends WebSocketInboundMessage> type) {
-    RegisteredChannel[] current = registeredChannels;
-    for (int i = 0; i < current.length; i++) {
-      if (current[i].channel.equals(channel)) {
-        // As on the tree path, a full ticker subscription takes the messages of a channel shared with a light one.
-        if (type == UserFullTickersChannel.Message.class) {
-          RegisteredChannel[] updated = current.clone();
-          updated[i] = new RegisteredChannel(channel, type);
-          registeredChannels = updated;
-        }
-        return;
+  @Override
+  public synchronized void unregister(IWebSocketComponent component) {
+    if (component instanceof WebSocketChannel<?, ?> channel && channels.remove(channel)) {
+      updateRegisteredChannels();
+    }
+  }
+
+  @GuardedBy("this")
+  private void updateRegisteredChannels() {
+    Map<String, Class<? extends WebSocketInboundMessage>> types = new LinkedHashMap<>();
+    Set<String> fullTickers = new HashSet<>();
+    for (WebSocketChannel<?, ?> channel : channels) {
+      String name = channel.getId().getValue();
+      // As on the tree path, a full ticker subscription takes the messages of a channel shared with a light one.
+      if (channel instanceof UserFullTickersChannel) {
+        types.put(name, channel.getMessageType());
+        fullTickers.add(name);
+      } else {
+        types.putIfAbsent(name, channel.getMessageType());
       }
     }
-    RegisteredChannel[] updated = Arrays.copyOf(current, current.length + 1);
-    updated[current.length] = new RegisteredChannel(channel, type);
+    fullTickerChannels = fullTickers;
+    RegisteredChannel[] updated = new RegisteredChannel[types.size()];
+    int i = 0;
+    for (Map.Entry<String, Class<? extends WebSocketInboundMessage>> type : types.entrySet()) {
+      updated[i++] = new RegisteredChannel(type.getKey(), type.getValue());
+    }
     registeredChannels = updated;
   }
 
@@ -164,7 +177,7 @@ final class WebSocketMessageParser extends WebSocketTextMessageParser {
       return obj.toJavaObject(UserOrdersChannel.Message.class);
     }
     if (channel.startsWith(WebSocketChannelKeys._tickers)) {
-      if (hasFullTickerChannels && fullTickerChannels.contains(channel)) {
+      if (fullTickerChannels.contains(channel)) {
         return obj.toJavaObject(UserFullTickersChannel.Message.class);
       }
       return obj.toJavaObject(UserTickersChannel.Message.class);

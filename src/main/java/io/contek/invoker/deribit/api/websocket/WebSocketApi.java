@@ -47,6 +47,11 @@ public abstract class WebSocketApi extends BaseWebSocketApi {
   }
 
   @Override
+  protected boolean detachesUnusedChannels() {
+    return true;
+  }
+
+  @Override
   protected WebSocketCall createCall(ICredential credential) {
     return WebSocketCall.fromUrl(context.getBaseUrl() + "/ws/api/v2");
   }
