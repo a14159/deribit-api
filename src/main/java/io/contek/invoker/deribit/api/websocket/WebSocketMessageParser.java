@@ -12,7 +12,6 @@ import io.contek.invoker.deribit.api.websocket.common.constants.WebSocketChannel
 import io.contek.invoker.deribit.api.websocket.market.BookSnapshotChannel;
 import io.contek.invoker.deribit.api.websocket.market.TradesChannel;
 import io.contek.invoker.deribit.api.websocket.user.*;
-import is.fm.util.collections.ExpiringIntMap;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -32,7 +31,7 @@ final class WebSocketMessageParser extends WebSocketTextMessageParser {
   private static final int MAX_UNKNOWN_RESPONSE_TYPES = 20;
   private static final String CHANNEL_KEY = "\"channel\":\"";
 
-  private final ExpiringIntMap<Class<? extends WebSocketResponse<?>>> pendingRequests = new ExpiringIntMap<>(129);
+  private final PendingRequests pendingRequests = new PendingRequests();
   @GuardedBy("this")
   private final List<WebSocketChannel<?, ?>> channels = new ArrayList<>();
 
@@ -197,6 +196,40 @@ final class WebSocketMessageParser extends WebSocketTextMessageParser {
     }
 
     throw new IllegalArgumentException(obj.toString());
+  }
+
+  /**
+   * Response types by request ID. IDs are sequential, so a request keeps its slot until its response arrives or
+   * CAPACITY newer requests have been registered, whether or not those were answered. The request rate is not limited
+   * here: the capacity covers the longest wait for a reply (40 s, see RetryDelay) at up to 400 requests per second on
+   * one connection; at higher rates a reply that slow is lost. Callers must hold this object's monitor.
+   */
+  private static final class PendingRequests {
+    private static final int CAPACITY = 16384; // power of two
+    private static final int MASK = CAPACITY - 1;
+
+    private final int[] ids = new int[CAPACITY];
+    @SuppressWarnings("unchecked")
+    private final Class<? extends WebSocketResponse<?>>[] types =
+        (Class<? extends WebSocketResponse<?>>[]) new Class<?>[CAPACITY];
+
+    @GuardedBy("this")
+    void put(int id, Class<? extends WebSocketResponse<?>> type) {
+      int index = id & MASK;
+      ids[index] = id;
+      types[index] = type;
+    }
+
+    @GuardedBy("this")
+    Class<? extends WebSocketResponse<?>> remove(int id) {
+      int index = id & MASK;
+      if (ids[index] != id) {
+        return null;
+      }
+      Class<? extends WebSocketResponse<?>> type = types[index];
+      types[index] = null; // marks the slot as free; its ID stays on purpose, as a null type already means unknown
+      return type;
+    }
   }
 
   private record RegisteredChannel(String channel, Class<? extends WebSocketInboundMessage> type) {}
