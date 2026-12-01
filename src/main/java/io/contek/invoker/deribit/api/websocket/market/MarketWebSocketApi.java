@@ -8,6 +8,10 @@ import javax.annotation.concurrent.ThreadSafe;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * Do not call the channel getters from a callback of a consumer of this API ({@code onNext}, {@code onStateChange},
+ * {@code getState}), or while holding a lock that such a callback takes: this can deadlock.
+ */
 @ThreadSafe
 public final class MarketWebSocketApi extends WebSocketApi {
 
@@ -20,26 +24,13 @@ public final class MarketWebSocketApi extends WebSocketApi {
 
   public BookSnapshotChannel getBookSnapshotChannel(
       String instrumentName, String group, int depth, String interval) {
-    synchronized (bookSnapshotChannels) {
-      return bookSnapshotChannels.computeIfAbsent(
-          BookSnapshotChannel.Id.of(instrumentName, group, depth, interval),
-          k -> {
-            BookSnapshotChannel result = new BookSnapshotChannel(k, getRequestIdGenerator());
-            attach(result);
-            return result;
-          });
-    }
+    return getOrAttach(
+        bookSnapshotChannels,
+        BookSnapshotChannel.Id.of(instrumentName, group, depth, interval),
+        BookSnapshotChannel::new);
   }
 
   public TradesChannel getTradesChannel(String instrumentName, String interval) {
-    synchronized (tradesChannels) {
-      return tradesChannels.computeIfAbsent(
-          TradesChannel.Id.of(instrumentName, interval),
-          k -> {
-            TradesChannel result = new TradesChannel(k, getRequestIdGenerator());
-            attach(result);
-            return result;
-          });
-    }
+    return getOrAttach(tradesChannels, TradesChannel.Id.of(instrumentName, interval), TradesChannel::new);
   }
 }
