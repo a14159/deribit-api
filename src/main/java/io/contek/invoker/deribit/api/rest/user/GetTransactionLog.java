@@ -4,7 +4,6 @@ import io.contek.invoker.commons.actor.IActor;
 import io.contek.invoker.commons.rest.RestContext;
 import io.contek.invoker.commons.rest.RestMethod;
 import io.contek.invoker.commons.rest.RestParams;
-import io.contek.invoker.deribit.api.common._Error;
 import io.contek.invoker.deribit.api.common._TransactionLog;
 import io.contek.invoker.deribit.api.rest.common.RestResponse;
 
@@ -116,8 +115,5 @@ public final class GetTransactionLog extends UserRestRequest<GetTransactionLog.R
   }
 
   @NotThreadSafe
-  public static final class Response extends RestResponse<_TransactionLog> {
-
-    public _Error error;
-  }
+  public static final class Response extends RestResponse<_TransactionLog> {}
 }

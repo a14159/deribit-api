@@ -3,7 +3,6 @@ package io.contek.invoker.deribit.api.rest.market;
 import io.contek.invoker.commons.actor.IActor;
 import io.contek.invoker.commons.rest.RestContext;
 import io.contek.invoker.commons.rest.RestParams;
-import io.contek.invoker.deribit.api.common._Error;
 import io.contek.invoker.deribit.api.common._Instrument;
 import io.contek.invoker.deribit.api.rest.common.RestResponse;
 
@@ -41,8 +40,5 @@ public final class GetInstrument extends MarketRestRequest<GetInstrument.Respons
   }
 
   @NotThreadSafe
-  public static final class Response extends RestResponse<_Instrument> {
-
-    public _Error error;
-  }
+  public static final class Response extends RestResponse<_Instrument> {}
 }
