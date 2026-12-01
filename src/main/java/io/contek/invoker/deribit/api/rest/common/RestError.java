@@ -1,11 +1,7 @@
 package io.contek.invoker.deribit.api.rest.common;
 
-import io.contek.invoker.deribit.api.common._Error;
-
 import javax.annotation.concurrent.NotThreadSafe;
 
+/** The body of a failed request, for {@code RestErrorException.getResponse().getAs(RestError.class)}. */
 @NotThreadSafe
-public final class RestError extends RestResponse<Object> {
-
-  public _Error error;
-}
+public final class RestError extends RestResponse<Object> {}

@@ -2,7 +2,9 @@ package io.contek.invoker.deribit.api.rest;
 
 import io.contek.invoker.commons.actor.IActor;
 import io.contek.invoker.commons.actor.http.AnyHttpException;
+import io.contek.invoker.commons.actor.http.ParsedHttpException;
 import io.contek.invoker.commons.rest.*;
+import io.contek.invoker.deribit.api.rest.common.RestResponse;
 import io.contek.invoker.security.ICredential;
 import is.fm.util.BaseEncoding;
 import is.fm.util.Encoder;
@@ -17,7 +19,7 @@ import java.util.Random;
 import static io.contek.invoker.commons.rest.RestMediaType.JSON;
 
 @NotThreadSafe
-public abstract class RestRequest<R> extends BaseRestRequest<R> {
+public abstract class RestRequest<R extends RestResponse<?>> extends BaseRestRequest<R> {
 
   private static final Encoder ENCODING = BaseEncoding.base32();
   private static final Escaper urlPathSegmentEscaper = Escapers.urlPathSegmentEscaper();
@@ -61,8 +63,20 @@ public abstract class RestRequest<R> extends BaseRestRequest<R> {
     }
   }
 
+  /**
+   * Rejects a 2xx response that carries an error. Non-2xx ones, such as the HTTP 4xx that Deribit uses for errors, have
+   * already been thrown as {@link RestErrorException}.
+   *
+   * @throws ParsedHttpException with the result, the response of this request, as its parsed entity: a {@link
+   *     RestResponse}, but not a {@code RestError}
+   */
   @Override
-  protected final void checkResult(R result, RestResponse response) throws AnyHttpException {}
+  protected final void checkResult(R result, io.contek.invoker.commons.rest.RestResponse response)
+      throws AnyHttpException {
+    if (result.error != null) {
+      throw new ParsedHttpException(response.getCode(), result, response.getStringValue());
+    }
+  }
 
   private Map<String, String> generateHeaders(
       RestMethod method, String paramsString, String bodyString, ICredential credential) {
