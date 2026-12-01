@@ -4,10 +4,10 @@ import io.contek.invoker.commons.actor.IActor;
 import io.contek.invoker.commons.websocket.WebSocketContext;
 import io.contek.invoker.deribit.api.websocket.WebSocketApi;
 
+import javax.annotation.concurrent.GuardedBy;
 import javax.annotation.concurrent.ThreadSafe;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Do not call the channel getters from a callback of a consumer or listener of this API ({@code onNext},
@@ -24,7 +24,9 @@ public final class UserWebSocketApi extends WebSocketApi {
   private final Map<UserFullTickersChannel.Id, UserFullTickersChannel> userFullTickersChannels = new HashMap<>();
   private final Map<UserBookChangeChannel.Id, UserBookChangeChannel> bookChangeChannels = new HashMap<>();
 
-  private final AtomicReference<UserOrdersEditChannel> orderEditChannel = new AtomicReference<>();
+  private final Object orderEditLock = new Object();
+  @GuardedBy("orderEditLock")
+  private UserOrdersEditChannel orderEditChannel;
 
   public UserWebSocketApi(IActor actor, WebSocketContext context) {
     super(actor, context);
@@ -69,15 +71,14 @@ public final class UserWebSocketApi extends WebSocketApi {
   }
 
   public UserOrdersEditChannel getUserOrdersEditChannel() {
-    synchronized (orderEditChannel) {
-      return orderEditChannel.updateAndGet(k -> {
-        if (k == null) {
-          UserOrdersEditChannel rez = new UserOrdersEditChannel(new UserOrdersEditChannel.Id("edit_orders"), getRequestIdGenerator());
-          attach(rez);
-          return rez;
-        }
-        return k;
-      });
+    synchronized (orderEditLock) {
+      if (orderEditChannel == null) {
+        UserOrdersEditChannel result =
+            new UserOrdersEditChannel(new UserOrdersEditChannel.Id("edit_orders"), getRequestIdGenerator());
+        attach(result);
+        orderEditChannel = result; // only once attached, so that a failed attach is retried
+      }
+      return orderEditChannel;
     }
   }
 
