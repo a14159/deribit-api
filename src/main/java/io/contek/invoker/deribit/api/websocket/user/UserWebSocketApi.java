@@ -9,6 +9,11 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
+/**
+ * Do not call the channel getters from a callback of a consumer or listener of this API ({@code onNext},
+ * {@code onStateChange}, {@code getState}, {@code onNextRawMessage}), or while holding a lock that such a callback
+ * takes: this can deadlock.
+ */
 @ThreadSafe
 public final class UserWebSocketApi extends WebSocketApi {
 
@@ -50,39 +55,17 @@ public final class UserWebSocketApi extends WebSocketApi {
   }
 
   public UserBookChangeChannel getBookChangeChannel(String instrumentName, String interval) {
-    synchronized (bookChangeChannels) {
-      return bookChangeChannels.computeIfAbsent(
-        UserBookChangeChannel.Id.of(instrumentName, interval),
-          k -> {
-            UserBookChangeChannel result = new UserBookChangeChannel(k, getRequestIdGenerator());
-            attach(result);
-            return result;
-          });
-    }
+    return getOrAttach(
+        bookChangeChannels, UserBookChangeChannel.Id.of(instrumentName, interval), UserBookChangeChannel::new);
   }
 
   public UserTickersChannel getUserTickersChannel(String instrument, String interval) {
-    synchronized (userTickersChannels) {
-      return userTickersChannels.computeIfAbsent(
-        UserTickersChannel.Id.of(instrument, interval),
-          k -> {
-            UserTickersChannel result = new UserTickersChannel(k, getRequestIdGenerator());
-            attach(result);
-            return result;
-          });
-    }
+    return getOrAttach(userTickersChannels, UserTickersChannel.Id.of(instrument, interval), UserTickersChannel::new);
   }
 
   public UserFullTickersChannel getUserFullTickersChannel(String instrument, String interval) {
-    synchronized (userFullTickersChannels) {
-      return userFullTickersChannels.computeIfAbsent(
-        UserFullTickersChannel.Id.of(instrument, interval),
-          k -> {
-            UserFullTickersChannel result = new UserFullTickersChannel(k, getRequestIdGenerator());
-            attach(result);
-            return result;
-          });
-    }
+    return getOrAttach(
+        userFullTickersChannels, UserFullTickersChannel.Id.of(instrument, interval), UserFullTickersChannel::new);
   }
 
   public UserOrdersEditChannel getUserOrdersEditChannel() {
@@ -99,38 +82,14 @@ public final class UserWebSocketApi extends WebSocketApi {
   }
 
   private UserOrdersChannel getUserOrdersChannel(UserOrdersChannel.Id id) {
-    synchronized (userOrdersChannels) {
-      return userOrdersChannels.computeIfAbsent(
-          id,
-          k -> {
-            UserOrdersChannel result = new UserOrdersChannel(k, getRequestIdGenerator());
-            attach(result);
-            return result;
-          });
-    }
+    return getOrAttach(userOrdersChannels, id, UserOrdersChannel::new);
   }
 
   private UserChangesChannel getUserChangesChannel(UserChangesChannel.Id id) {
-    synchronized (userChangesChannels) {
-      return userChangesChannels.computeIfAbsent(
-          id,
-          k -> {
-            UserChangesChannel result = new UserChangesChannel(k, getRequestIdGenerator());
-            attach(result);
-            return result;
-          });
-    }
+    return getOrAttach(userChangesChannels, id, UserChangesChannel::new);
   }
 
   private UserTradesChannel getUserTradesChannel(UserTradesChannel.Id id) {
-    synchronized (userTradesChannels) {
-      return userTradesChannels.computeIfAbsent(
-          id,
-          k -> {
-            UserTradesChannel result = new UserTradesChannel(k, getRequestIdGenerator());
-            attach(result);
-            return result;
-          });
-    }
+    return getOrAttach(userTradesChannels, id, UserTradesChannel::new);
   }
 }
