@@ -37,7 +37,7 @@ final class WebSocketAuthenticator implements IWebSocketAuthenticator {
   private final AtomicReference<WebSocketRequest<AuthParams>> pendingRequestHolder = new AtomicReference<>();
   private final AtomicBoolean authenticated = new AtomicBoolean();
 
-  // Unanswered requests on this connection. Both fields are used under the monitor commons holds on this object.
+  // Unanswered requests on this connection. Commons calls this object one call at a time (see IWebSocketAuthenticator).
   private int failures;
   private long replyDeadline;
 
