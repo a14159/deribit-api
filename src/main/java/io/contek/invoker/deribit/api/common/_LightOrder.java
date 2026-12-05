@@ -43,7 +43,7 @@ public class _LightOrder {
     if (price instanceof Number number) {
       return number.doubleValue();
     }
-    if ("market_price".equals(price)) {
+    if (price == null || "market_price".equals(price)) {
       return 0.0;
     }
     throw new IllegalStateException("Unexpected price value: " + price);
