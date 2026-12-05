@@ -79,13 +79,13 @@ public final class UserOrdersEditChannel extends UserWebSocketNoSubscribeChannel
         loRequest.params.reduce_only = null;
       }
 
-      requestId = idGenerator.getNextRequestId(PlaceOrderResponse.class);
-      loRequest.id = requestId;
       switch (side) {
         case SideKeys._buy -> loRequest.method = "private/buy";
         case SideKeys._sell -> loRequest.method = "private/sell";
         default -> throw new IllegalArgumentException("Wrong side argument");
       }
+      requestId = idGenerator.getNextRequestId(PlaceOrderResponse.class);
+      loRequest.id = requestId;
 
       currentSession.send(loRequest);
     }
@@ -141,13 +141,13 @@ public final class UserOrdersEditChannel extends UserWebSocketNoSubscribeChannel
       moRequest.params.amount = amount;
       moRequest.params.contracts = contracts;
 
-      requestId = idGenerator.getNextRequestId(PlaceOrderResponse.class);
-      moRequest.id = requestId;
       switch (side) {
         case SideKeys._buy -> moRequest.method = "private/buy";
         case SideKeys._sell -> moRequest.method = "private/sell";
         default -> throw new IllegalArgumentException("Wrong side argument");
       }
+      requestId = idGenerator.getNextRequestId(PlaceOrderResponse.class);
+      moRequest.id = requestId;
 
       currentSession.send(moRequest);
     }

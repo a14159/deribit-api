@@ -15,7 +15,7 @@ public final class OrderTypeKeys {
 
   public static final String _stop_all = "stop_all";
 
-  public static final String _take_all = "stop_all";
+  public static final String _take_all = "take_all";
 
   public static final String _stop_limit = "stop_limit";
 

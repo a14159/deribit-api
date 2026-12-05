@@ -36,11 +36,11 @@ public abstract class UserWebSocketNoSubscribeChannel<Message extends WebSocketR
 
   @Override
   protected SubscriptionState subscribe(WebSocketSession webSocketSession) {
-    this.session = webSocketSession;
     // send test request to move to subscribed state faster
     WebSocketTestRequest request = new WebSocketTestRequest();
     request.id = idGenerator.getNextRequestId(WebSocketTestResponse.class);
-    session.send(request);
+    webSocketSession.send(request);
+    this.session = webSocketSession;
     lastStatusSent = SUBSCRIBING;
     return SUBSCRIBING;
   }
