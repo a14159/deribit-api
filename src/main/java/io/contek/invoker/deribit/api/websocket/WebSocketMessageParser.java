@@ -30,6 +30,8 @@ final class WebSocketMessageParser extends WebSocketTextMessageParser {
   private static final Logger log = LogManager.getLogger(WebSocketMessageParser.class);
   private static final int MAX_UNKNOWN_RESPONSE_TYPES = 20;
   private static final String CHANNEL_KEY = "\"channel\":\"";
+  private static final String RESPONSE_PREFIX = "{\"jsonrpc\":\"2.0\",\"id\":";
+  private static final int MAX_ID_DIGITS = 10; // Integer.MAX_VALUE
 
   private final PendingRequests pendingRequests = new PendingRequests();
   @GuardedBy("this")
@@ -92,6 +94,11 @@ final class WebSocketMessageParser extends WebSocketTextMessageParser {
 
   @Override
   protected AnyWebSocketMessage fromText(String text) {
+    // Responses first: they have no channel key, so findRegisteredType would scan the whole text for nothing.
+    int id = readResponseId(text);
+    if (id >= 0) {
+      return toResponseMessage(id, text);
+    }
     Class<? extends WebSocketInboundMessage> type = findRegisteredType(text);
     if (type != null) {
       return JSON.parseObject(text, type);
@@ -134,19 +141,64 @@ final class WebSocketMessageParser extends WebSocketTextMessageParser {
     return null;
   }
 
+  /**
+   * Returns the ID of a response that starts the way Deribit writes them, as {@code {"jsonrpc":"2.0","id":} and a
+   * non-negative int followed by a comma or brace, or -1 for any other text, which takes the general path. Only that
+   * position is read: an {@code "id"} key elsewhere could be nested.
+   */
+  private static int readResponseId(String text) {
+    if (!text.startsWith(RESPONSE_PREFIX)) {
+      return -1;
+    }
+    int from = RESPONSE_PREFIX.length();
+    int limit = Math.min(text.length(), from + MAX_ID_DIGITS);
+    long id = 0;
+    int i = from;
+    for (; i < limit; i++) {
+      char c = text.charAt(i);
+      if (c < '0' || c > '9') {
+        break;
+      }
+      id = id * 10 + (c - '0');
+    }
+    if (i == from || i == text.length() || id > Integer.MAX_VALUE) {
+      return -1;
+    }
+    char next = text.charAt(i);
+    return next == ',' || next == '}' ? (int) id : -1;
+  }
+
+  /** Parses a response once, straight into the type of its request. */
+  private WebSocketResponse<?> toResponseMessage(int id, String text) {
+    Class<? extends WebSocketResponse<?>> type = removePendingType(id);
+    if (type == null) {
+      return handleUnknownResponseType(id, text);
+    }
+    WebSocketResponse<?> response = JSON.parseObject(text, type);
+    if (response.id != id) { // only a duplicate id key could get here
+      throw new IllegalStateException("Response id " + response.id + " was read as " + id + ": " + text);
+    }
+    return response;
+  }
+
   private WebSocketResponse<?> toResponseMessage(JSONObject obj) {
     int id = obj.getIntValue("id");
-    Class<? extends WebSocketResponse<?>> type;
-    synchronized (pendingRequests) {
-      type = pendingRequests.remove(id);
-    }
+    Class<? extends WebSocketResponse<?>> type = removePendingType(id);
     if (type == null) {
       return handleUnknownResponseType(id, obj);
     }
     return obj.toJavaObject(type);
   }
 
-  private WebSocketResponse<?> handleUnknownResponseType(int id, JSONObject message) {
+  /** Each response removes its ID once, so a repeated or unknown one finds null. */
+  private Class<? extends WebSocketResponse<?>> removePendingType(int id) {
+    synchronized (pendingRequests) {
+      return pendingRequests.remove(id);
+    }
+  }
+
+  /** @param message the response, as text or as a JSON tree, for the log */
+  private WebSocketResponse<?> handleUnknownResponseType(int id, Object message) {
     final int count;
     synchronized (pendingRequests) {
       count = ++unknownResponseTypes;
