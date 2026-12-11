@@ -20,6 +20,7 @@ public final class WebSocketLiveKeeper implements IWebSocketLiveKeeper {
   public static final boolean DEBUG = false; // javac should remove the corresponding code
 
   private static final int HEARTBEAT_FREQ = 15; // seconds
+  private static final int HEARTBEAT_TIMEOUT = 2 * HEARTBEAT_FREQ; // seconds without a message before resetting
 
   private final WebSocketRequestIdGenerator requestIdGenerator;
   private volatile int heartbeats = 0;
@@ -46,8 +47,8 @@ public final class WebSocketLiveKeeper implements IWebSocketLiveKeeper {
         initialized.set(true);
         lastHeartbeat = System.currentTimeMillis();
       } else {
-        if (System.currentTimeMillis() - lastHeartbeat > 2 * HEARTBEAT_FREQ * 1000L) {
-          log.warn("No heartbeats for the last {} seconds, resetting connection", 5 * HEARTBEAT_FREQ / 2);
+        if (System.currentTimeMillis() - lastHeartbeat > HEARTBEAT_TIMEOUT * 1000L) {
+          log.warn("No heartbeats for the last {} seconds, resetting connection", HEARTBEAT_TIMEOUT);
           initialized.set(false);
           throw new WebSocketSessionInactiveException("no messages or heartbeats from server");
         }
