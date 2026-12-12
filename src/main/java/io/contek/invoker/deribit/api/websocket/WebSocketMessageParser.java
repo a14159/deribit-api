@@ -109,11 +109,13 @@ final class WebSocketMessageParser extends WebSocketTextMessageParser {
         return new WebSocketHeartbeat();
       return toDataMessage(obj);
     }
-    if (obj.containsKey("id")) {
-      return toResponseMessage(obj);
+    // fastjson2 reads an integer in int range as an Integer. Others would be narrowed or fail in getIntValue.
+    if (obj.get("id") instanceof Integer treeId) {
+      return toResponseMessage(treeId, obj);
     }
-
-    throw new IllegalArgumentException(text);
+    // An error the server could not tie to a request, with a null ID or none, as for a request it could not read. An ID
+    // that is not an int is not one of ours either.
+    return handleResponseWithoutValidId(text);
   }
 
   /**
@@ -181,8 +183,8 @@ final class WebSocketMessageParser extends WebSocketTextMessageParser {
     return response;
   }
 
-  private WebSocketResponse<?> toResponseMessage(JSONObject obj) {
-    int id = obj.getIntValue("id");
+  /** Parses a response whose ID was read from its JSON tree: any int, as IDs turn negative after 2^31 requests. */
+  private WebSocketResponse<?> toResponseMessage(int id, JSONObject obj) {
     Class<? extends WebSocketResponse<?>> type = removePendingType(id);
     if (type == null) {
       return handleUnknownResponseType(id, obj);
@@ -199,14 +201,7 @@ final class WebSocketMessageParser extends WebSocketTextMessageParser {
 
   /** @param message the response, as text or as a JSON tree, for the log */
   private WebSocketResponse<?> handleUnknownResponseType(int id, Object message) {
-    final int count;
-    synchronized (pendingRequests) {
-      count = ++unknownResponseTypes;
-      if (count == MAX_UNKNOWN_RESPONSE_TYPES) {
-        unknownResponseTypes = 0;
-      }
-    }
-
+    int count = countUndeliverableResponse();
     log.warn("Expected response type not found for id {} ({}/{}); message: {}",
         id, count, MAX_UNKNOWN_RESPONSE_TYPES, message);
 
@@ -214,8 +209,33 @@ final class WebSocketMessageParser extends WebSocketTextMessageParser {
       throw new IllegalStateException(
           "Expected response type not found " + MAX_UNKNOWN_RESPONSE_TYPES + " times; last id: " + id);
     }
-
     return IgnoredWebSocketResponse.INSTANCE;
+  }
+
+  private WebSocketResponse<?> handleResponseWithoutValidId(String message) {
+    int count = countUndeliverableResponse();
+    log.warn("Response without a valid id ({}/{}); message: {}", count, MAX_UNKNOWN_RESPONSE_TYPES, message);
+
+    if (count == MAX_UNKNOWN_RESPONSE_TYPES) {
+      throw new IllegalStateException(
+          "Expected response type not found " + MAX_UNKNOWN_RESPONSE_TYPES + " times; last one without a valid id");
+    }
+    return IgnoredWebSocketResponse.INSTANCE;
+  }
+
+  /**
+   * Counts a response that no request will get, whether its ID is unknown, missing or not an int, and returns its
+   * number. The count starts again after MAX_UNKNOWN_RESPONSE_TYPES, at which the caller throws, which closes the
+   * connection.
+   */
+  private int countUndeliverableResponse() {
+    synchronized (pendingRequests) {
+      int count = ++unknownResponseTypes;
+      if (count == MAX_UNKNOWN_RESPONSE_TYPES) {
+        unknownResponseTypes = 0;
+      }
+      return count;
+    }
   }
 
   private WebSocketInboundMessage toDataMessage(JSONObject obj) {
