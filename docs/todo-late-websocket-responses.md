@@ -8,9 +8,9 @@ That table is a fixed ring of 16384 slots indexed by the sequential request ID. 
 
 The minimal mitigation currently implemented does the following:
 
-- Every unknown response ID and its full JSON response are logged at WARN level.
-- The first 19 unknown response IDs are converted to one shared sentinel message. Typed channels ignore the sentinel and the WebSocket remains connected.
-- The 20th unknown response ID is logged, then throws and forces the existing WebSocket reconnect path. The counter is then reset.
+- Every response that matches no request is logged at WARN level with its full content. Its ID is unknown, missing, `null` or not an int; an error the server could not tie to a request has a missing or `null` one.
+- The first 19 such responses, counted together, are converted to one shared sentinel message. Typed channels ignore the sentinel and the WebSocket remains connected.
+- The 20th is logged, then throws and forces the existing WebSocket reconnect path. The counter is then reset.
 - The sentinel never reaches the order-edit channel's listener, but it can advance the channel's bootstrap state: `UserOrdersEditChannel.getState` moves from `SUBSCRIBING` to `SUBSCRIBED` on any message, not only on the expected `WebSocketTestResponse`. This is harmless for commands, because `SUBSCRIBING` is set only after `subscribe` has stored a live session; at worst `SUBSCRIBED` comes one round trip early.
 - The normal correlated-response path does not allocate additional objects or perform additional synchronization.
 
